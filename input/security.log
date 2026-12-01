@@ -1,6 +1,6 @@
-2026-12-01 08:00:01 INFO Login successful user=alice ip=192.168.1.10
+﻿2026-12-01 08:00:01 INFO Login successful user=alice ip=192.168.1.10
 2026-12-01 08:01:14 WARNING Login failed user=admin ip=192.168.1.50
-2026-12-01 08:01:23 WARNING Login failed user=admin ip=192.168.1.50
+2026-12-01 08:01:18 WARNING Login failed user=admin ip=192.168.1.50
 2026-12-01 08:01:23 WARNING Login failed user=admin ip=192.168.1.50
 2026-12-01 08:01:30 ERROR Unauthorized access user=admin ip=192.168.1.50
 2026-12-01 08:02:11 INFO Login successful user=bob ip=192.168.1.20

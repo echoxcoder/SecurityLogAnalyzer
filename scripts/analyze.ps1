@@ -1,63 +1,79 @@
-﻿# Hitta sökvägen till input/security.log
+# ==========================================
+# Security Log Analyzer - Komplett version
+# ==========================================
+
+# 1. Hitta sökvägar
 $BaseDir = Split-Path -Parent $PSScriptRoot
 $LogFile = Join-Path $BaseDir "input/security.log"
+$OutputDir = Join-Path $BaseDir "output"
 
+# Skapa output-mappen om den inte finns
+if (-not (Test-Path $OutputDir)) { 
+    New-Item -ItemType Directory -Path $OutputDir | Out-Null 
+}
+
+# 2. Återanvändbar loggningsfunktion (Krav: minst en funktion)
+function Write-Log {
+    param([string]$Level, [string]$Message)
+    $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+    $logEntry = "$timestamp | $Level | $Message"
+    
+    # Skriv ut i terminalen med färg
+    if ($Level -eq "ERROR") { Write-Host $logEntry -ForegroundColor Red }
+    elseif ($Level -eq "WARNING") { Write-Host $logEntry -ForegroundColor Yellow }
+    else { Write-Host $logEntry -ForegroundColor Green }
+    
+    # Spara till analysis.log
+    Add-Content -Path "$OutputDir/analysis.log" -Value $logEntry
+}
+
+# 3. Kontrollera att filen finns (Felhantering)
 if (-not (Test-Path $LogFile -PathType Leaf)) {
-    Write-Host "FEL: Loggfilen hittades inte: $LogFile" -ForegroundColor Red
+    Write-Log -Level "ERROR" -Message "Loggfilen hittades inte: $LogFile"
     exit 1
 }
 
-Write-Host "Läser fil: $LogFile" -ForegroundColor Green
+# 4. Läs filen
+Write-Log -Level "INFO" -Message "Analys startad. Läser fil: $LogFile"
 $LogLines = Get-Content $LogFile
-Write-Host "Antal rader: $($LogLines.Count)" -ForegroundColor Green
+Write-Log -Level "INFO" -Message "Antal rader: $($LogLines.Count)"
 
-Write-Host "
-Analyserar loggrader..." -ForegroundColor Cyan
-foreach ($line in $LogLines) {
-    if ($line -match "Login failed") { Write-Host "WARNING: $line" -ForegroundColor Yellow }
-    elseif ($line -match "Unauthorized access") { Write-Host "WARNING: $line" -ForegroundColor Yellow }
-    elseif ($line -match "Permission denied") { Write-Host "WARNING: $line" -ForegroundColor Yellow }
-    elseif ($line -match "Connection refused") { Write-Host "ERROR: $line" -ForegroundColor Red }
-    elseif ($line -match "Login successful") { Write-Host "INFO: $line" -ForegroundColor Green }
-}
-
-Write-Host "
-Räknar misslyckade inloggningar per IP..." -ForegroundColor Cyan
+# 5. Analysera raderna (Loopar och Villkor)
+Write-Host "`nAnalyserar loggrader..." -ForegroundColor Cyan
 $failedLogins = @{}
 $failedCount = 0
+$failedLines = @()
+
 foreach ($line in $LogLines) {
-    if ($line -match "Login failed.*ip=([0-9\.]+)") {
-        $ip = $matches[1]
-        $failedCount++
-        if ($failedLogins.ContainsKey($ip)) { $failedLogins[$ip]++ }
-        else { $failedLogins[$ip] = 1 }
+    if ($line -match "Login failed") {
+        Write-Log -Level "WARNING" -Message $line
+        # Extrahera IP med regex
+        if ($line -match "ip=([0-9\.]+)") {
+            $ip = $matches[1]
+            $failedCount++
+            $failedLines += $line
+            if ($failedLogins.ContainsKey($ip)) { $failedLogins[$ip]++ }
+            else { $failedLogins[$ip] = 1 }
+        }
+    }
+    elseif ($line -match "Unauthorized access" -or $line -match "Permission denied") {
+        Write-Log -Level "WARNING" -Message $line
+    }
+    elseif ($line -match "Connection refused") {
+        Write-Log -Level "ERROR" -Message $line
+    }
+    elseif ($line -match "Login successful") {
+        Write-Log -Level "INFO" -Message $line
     }
 }
-Write-Host "Totalt antal misslyckade inloggningar: $failedCount" -ForegroundColor Yellow
-Write-Host "
-Fördelning per IP-adress:" -ForegroundColor Cyan
-$failedLogins.GetEnumerator() | Sort-Object Value -Descending | ForEach-Object {
-    $status = if ($_.Value -ge 3) { "WARNING" } else { "INFO" }
-    Write-Host "$($_.Key): $($_.Value) försök - Status: $status"
+
+# 6. Exportera failed_logins.log (Endast misslyckade inloggningar)
+if ($failedLines) {
+    Set-Content -Path "$OutputDir/failed_logins.log" -Value $failedLines
+    Write-Log -Level "INFO" -Message "Fil skapad: failed_logins.log"
 }
 
-# --- EXPORT AV RESULTAT ---
-$OutputDir = Join-Path $BaseDir "output"
-if (-not (Test-Path $OutputDir)) { New-Item -ItemType Directory -Path $OutputDir | Out-Null }
-
-# 1. Skapa analysis.log (körlogg)
-$timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-Add-Content -Path "$OutputDir/analysis.log" -Value "$timestamp | INFO | Analys startad"
-Add-Content -Path "$OutputDir/analysis.log" -Value "$timestamp | INFO | Antal rader: $($LogLines.Count)"
-Add-Content -Path "$OutputDir/analysis.log" -Value "$timestamp | INFO | Misslyckade inloggningar: $failedCount"
-
-# 2. Skapa failed_logins.log
-$FailedLines = $LogLines | Where-Object { $_ -match "Login failed" }
-if ($FailedLines) {
-    Set-Content -Path "$OutputDir/failed_logins.log" -Value $FailedLines
-}
-
-# 3. Skapa security_report.csv
+# 7. Skapa CSV-rapport (Sorterad på flest försök)
 $csvData = @()
 foreach ($entry in $failedLogins.GetEnumerator() | Sort-Object Value -Descending) {
     $status = if ($entry.Value -ge 3) { "WARNING" } else { "INFO" }
@@ -69,5 +85,4 @@ foreach ($entry in $failedLogins.GetEnumerator() | Sort-Object Value -Descending
 }
 $csvData | Export-Csv -Path "$OutputDir/security_report.csv" -NoTypeInformation -Encoding UTF8
 
-Write-Host "
-Rapporter har skapats i output/!" -ForegroundColor Green
+Write-Log -Level "INFO" -Message "Analys avslutad. Totalt misslyckade inloggningar: $failedCount"
