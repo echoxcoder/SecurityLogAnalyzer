@@ -13,12 +13,7 @@ Ett verktyg för att automatiskt analysera säkerhetsloggar och identifiera miss
 - `output/` - Genererade rapportfiler (`analysis.log`, `failed_logins.log`, `security_report.csv`)
 
 ## Hur scriptet körs
-Kör följande kommando i PowerShell från projektets rotmapp:
-```powershell
-.\scripts\analyze.ps1
-
-
-
+Kör följande kommando i PowerShell från projektets rotmapp: `.\scripts\analyze.ps1`
 
 ## Reflektion och testning
 
